@@ -14,6 +14,7 @@ export function createBptPatient(overrides = {}) {
         fullName: "Test BPT Patient",
         identificationNo: "600101140031",
         citizenship: "Malaysian",
+        residenceCountry: "Malaysia",
         relationshipToApplicant: "mother",
         isOku: true,
         okuRegistered: true,
@@ -22,6 +23,7 @@ export function createBptPatient(overrides = {}) {
         isBedridden: true,
         requiresContinuousTreatment: true,
         treatmentStartDate: "2026-01-01",
+        hasCaregiver: true,
         ...overrides,
     };
 }
@@ -29,6 +31,7 @@ export function createBptPatient(overrides = {}) {
 export function createBptMedicalConfirmation(overrides = {}) {
     return {
         medicalConfirmationAvailable: true,
+        medicalConfirmationDate: "2026-01-01",
         medicalInstitution: "Test Medical Institution",
         medicalOfficerName: "Test Medical Officer",
         diagnosisDetails: "Chronic condition requiring ongoing medical care.",
@@ -132,6 +135,7 @@ export function createBptNonBedriddenApplicationData(overrides = {}) {
         fullName: applicant.fullName,
         identificationNo: applicant.identificationNo,
         citizenship: applicant.citizenship,
+        residenceCountry: "Malaysia",
         relationshipToApplicant: "self",
         isOku: health.isOku,
         okuRegistered: health.okuRegistered,
@@ -140,6 +144,7 @@ export function createBptNonBedriddenApplicationData(overrides = {}) {
         isBedridden: health.isBedridden,
         requiresContinuousTreatment: health.requiresContinuousTreatment,
         treatmentStartDate: health.treatmentStartDate,
+        hasCaregiver: false,
     });
 
     return createCommonApplicationData({
@@ -184,6 +189,7 @@ export function createBptBedriddenApplicationData(overrides = {}) {
         fullName: applicant.fullName,
         identificationNo: applicant.identificationNo,
         citizenship: applicant.citizenship,
+        residenceCountry: "Malaysia",
         relationshipToApplicant: "self",
         isOku: health.isOku,
         okuRegistered: health.okuRegistered,
@@ -192,6 +198,7 @@ export function createBptBedriddenApplicationData(overrides = {}) {
         isBedridden: health.isBedridden,
         requiresContinuousTreatment: health.requiresContinuousTreatment,
         treatmentStartDate: health.treatmentStartDate,
+        hasCaregiver: false,
     });
 
     return createCommonApplicationData({
@@ -223,7 +230,7 @@ export function createBptNonMalaysianCaregiverApplicationData(
     const caregiver = createCaregiver({
         fullName: "Test Non-Malaysian Caregiver",
         identificationNo: null,
-        citizenship: "Indonesian",
+        citizenship: "Non-Malaysian",
         relationship: "spouse",
         providesIntensiveCare: true,
         eligiblePersonsCaredFor: 1,
@@ -234,6 +241,10 @@ export function createBptNonMalaysianCaregiverApplicationData(
         caregivers: [caregiver],
         programSpecificData: {
             ...applicationData.programSpecificData,
+            patient: {
+                ...applicationData.programSpecificData.patient,
+                hasCaregiver: true,
+            },
             caregiver,
             reasonForSelfApplication: "non_malaysian_caregiver",
         },
