@@ -49,6 +49,7 @@ const monetaryFields = new Set([
 const dateFields = new Set([
   "dateOfBirth",
   "treatmentStartDate",
+  "medicalConfirmationDate",
   "startDate",
   "endDate",
   "issuedAt",
@@ -153,10 +154,8 @@ const fieldLabels: Record<string, string> = {
   endDate: "End Date",
 
   // BA
-  receivesOtherJkmMonthlyAssistance:
-      "Receives Other JKM Monthly Assistance",
-  currentJkmAssistanceProgram:
-      "Current JKM Assistance Programme",
+  receivesOtherJkmMonthlyAssistance: "Receives Other JKM Monthly Assistance",
+  currentJkmAssistanceProgram: "Current JKM Assistance Programme",
   economicHardship: "Economic Hardship",
   healthRelatedNeeds: "Health-related Needs",
   dependentRelatedNeeds: "Dependent-related Needs",
@@ -165,8 +164,7 @@ const fieldLabels: Record<string, string> = {
 
   // BAT
   type: "Beneficiary Type",
-  functionalLimitationDescription:
-      "Functional Limitation Description",
+  functionalLimitationDescription: "Functional Limitation Description",
   equipmentType: "Equipment Type",
   equipmentDescription: "Equipment Description",
   purpose: "Purpose of Equipment",
@@ -180,10 +178,12 @@ const fieldLabels: Record<string, string> = {
   recommendationDetails: "Recommendation Details",
   additionalJustification: "Additional Justification",
 
-  // BPT
+// BPT
   applicationPathway: "Application Pathway",
-  medicalConfirmationAvailable:
-      "Medical Confirmation Available",
+  residenceCountry: "Country of Residence",
+  hasCaregiver: "Has Caregiver",
+  medicalConfirmationAvailable: "Medical Confirmation Available",
+  medicalConfirmationDate: "Medical Confirmation Date",
   medicalInstitution: "Medical Institution",
   medicalOfficerName: "Medical Officer Name",
   diagnosisDetails: "Diagnosis Details",
@@ -194,13 +194,10 @@ const fieldLabels: Record<string, string> = {
 
   // BWE
   hasChildren: "Has Children",
-  dependsOnFamilyOrCaregiver:
-      "Depends on Family or Caregiver",
+  dependsOnFamilyOrCaregiver: "Depends on Family or Caregiver",
   incomeDeclarationDetails: "Income Declaration Details",
-  specialConsiderationRequested:
-      "Special Consideration Requested",
-  specialConsiderationReason:
-      "Reason for Special Consideration",
+  specialConsiderationRequested: "Special Consideration Requested",
+  specialConsiderationReason: "Reason for Special Consideration",
 
   // Supporting documents
   documentId: "Document ID",
@@ -1069,9 +1066,9 @@ function EligibilityTab({
                 <div
                     className={`application-details__eligibility-result application-details__eligibility-result--${assessment.status}`}
                 >
-                            <span>
-                                Preliminary Assessment Result
-                            </span>
+                  <span>
+                    Preliminary Assessment Result
+                  </span>
 
                   <strong>
                     {
