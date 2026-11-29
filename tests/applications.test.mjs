@@ -49,7 +49,7 @@ const PROGRAM_CODES = ["BA", "BAT", "BPT", "BWE"];
 
 const EXPECTED_RULE_COUNTS = {
     BA: 3,
-    BAT: 5,
+    BAT: 6,
     BPT: 5,
     BWE: 3,
 };
@@ -115,6 +115,16 @@ function validationTest(name, createPayload, mutatePayload) {
         mutatePayload(payload);
 
         await expectInvalidApplication(payload);
+    });
+}
+
+function acceptanceTest(name, createPayload, mutatePayload) {
+    it(name, async () => {
+        const payload = createPayload();
+
+        mutatePayload(payload);
+
+        await expectValidApplication(payload);
     });
 }
 
@@ -716,8 +726,8 @@ describe("JKM Mock API - BPT Applications", {
         }
     );
 
-    validationTest(
-        "should reject a caregiver not providing intensive care",
+    acceptanceTest(
+        "should accept a caregiver not providing intensive care for assessment",
         createBptCaregiverApplicationPayload,
         (payload) => {
             payload.applicationData.programSpecificData
@@ -743,8 +753,8 @@ describe("JKM Mock API - BPT Applications", {
         }
     );
 
-    validationTest(
-        "should reject a caregiver pathway with non-bedridden patient",
+    acceptanceTest(
+        "should accept a caregiver pathway with non-bedridden patient for assessment",
         createBptCaregiverApplicationPayload,
         (payload) => {
             payload.applicationData.programSpecificData
@@ -790,30 +800,44 @@ describe("JKM Mock API - BPT Applications", {
         }
     );
 
-    validationTest(
-        "should reject a non-bedridden patient marked as bedridden",
+    acceptanceTest(
+        "should accept a non-bedridden patient marked as bedridden for assessment",
         createBptNonBedriddenApplicationPayload,
         (payload) => {
             payload.applicationData.programSpecificData
                 .patient.isBedridden = true;
+
+            payload.applicationData.health.isBedridden = true;
         }
     );
 
-    validationTest(
-        "should reject a non-bedridden patient without chronic illness",
+    acceptanceTest(
+        "should accept a non-bedridden patient without chronic illness for assessment",
         createBptNonBedriddenApplicationPayload,
         (payload) => {
-            payload.applicationData.programSpecificData
-                .patient.hasChronicIllness = false;
+            const patient =
+                payload.applicationData.programSpecificData.patient;
+
+            patient.hasChronicIllness = false;
+            patient.chronicIllnessDetails = null;
+
+            payload.applicationData.health.hasChronicIllness = false;
+            payload.applicationData.health.chronicIllnessDetails = null;
         }
     );
 
-    validationTest(
-        "should reject a non-bedridden patient without continuous treatment",
+    acceptanceTest(
+        "should accept a non-bedridden patient without continuous treatment for assessment",
         createBptNonBedriddenApplicationPayload,
         (payload) => {
-            payload.applicationData.programSpecificData
-                .patient.requiresContinuousTreatment = false;
+            const patient =
+                payload.applicationData.programSpecificData.patient;
+
+            patient.requiresContinuousTreatment = false;
+            patient.treatmentStartDate = null;
+
+            payload.applicationData.health.requiresContinuousTreatment = false;
+            payload.applicationData.health.treatmentStartDate = null;
         }
     );
 
@@ -826,12 +850,14 @@ describe("JKM Mock API - BPT Applications", {
         }
     );
 
-    validationTest(
-        "should reject a bedridden self-application marked non-bedridden",
+    acceptanceTest(
+        "should accept a bedridden self-application marked non-bedridden for assessment",
         createBptBedriddenApplicationPayload,
         (payload) => {
             payload.applicationData.programSpecificData
                 .patient.isBedridden = false;
+
+            payload.applicationData.health.isBedridden = false;
         }
     );
 
@@ -884,6 +910,173 @@ describe("JKM Mock API - BPT Applications", {
         createBptCaregiverApplicationPayload,
         (payload) => {
             delete payload.applicationData.health;
+        }
+    );
+
+    // Household information
+    acceptanceTest(
+        "should accept BPT with household members",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            assert.ok(
+                payload.applicationData.household.members.length > 0
+            );
+        }
+    );
+
+    acceptanceTest(
+        "should accept BPT with an empty household",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.household.members = [];
+        }
+    );
+
+    // Patient residence
+    acceptanceTest(
+        "should accept a patient residing outside Malaysia for assessment",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .patient.residenceCountry = "Other";
+        }
+    );
+
+    validationTest(
+        "should reject an unsupported patient residence country",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .patient.residenceCountry = "unsupported";
+        }
+    );
+
+    // Caregiver declarations
+
+    acceptanceTest(
+        "should accept a non-bedridden patient with an external caregiver",
+        createBptNonBedriddenApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+
+            data.patient.hasCaregiver = true;
+
+            data.caregiver = createCaregiver({
+                fullName: "Test External Caregiver",
+                identificationNo: null,
+                citizenship: "Malaysian",
+                relationship: "spouse",
+                providesIntensiveCare: null,
+                eligiblePersonsCaredFor: null,
+            });
+        }
+    );
+
+    acceptanceTest(
+        "should accept a non-bedridden patient with an unknown caregiver name",
+        createBptNonBedriddenApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+
+            data.patient.hasCaregiver = true;
+
+            data.caregiver = createCaregiver({
+                fullName: null,
+                identificationNo: null,
+                citizenship: "Malaysian",
+                relationship: "spouse",
+                providesIntensiveCare: null,
+                eligiblePersonsCaredFor: null,
+            });
+        }
+    );
+
+    acceptanceTest(
+        "should accept a non-bedridden patient with unknown caregiver availability",
+        createBptNonBedriddenApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+
+            data.patient.hasCaregiver = null;
+            data.caregiver = null;
+        }
+    );
+
+    acceptanceTest(
+        "should accept a non-Malaysian caregiver with a foreign identification number",
+        createBptNonMalaysianCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .caregiver.identificationNo = "PASSPORT123456789";
+        }
+    );
+
+    acceptanceTest(
+        "should accept a caregiver caring for multiple eligible persons",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .caregiver.eligiblePersonsCaredFor = 2;
+        }
+    );
+
+    validationTest(
+        "should reject an invalid caregiver availability value",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .patient.hasCaregiver = "yes";
+        }
+    );
+
+    // Medical confirmation
+    acceptanceTest(
+        "should accept an application without medical confirmation for assessment",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            const medical =
+                payload.applicationData.programSpecificData
+                    .medicalConfirmation;
+
+            medical.medicalConfirmationAvailable = false;
+            medical.medicalConfirmationDate = null;
+            medical.medicalInstitution = null;
+            medical.medicalOfficerName = null;
+            medical.specialistDetails = null;
+        }
+    );
+
+    acceptanceTest(
+        "should accept an older medical confirmation for manual assessment",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .medicalConfirmation.medicalConfirmationDate =
+                "2020-01-01";
+        }
+    );
+
+    validationTest(
+        "should reject an invalid medical confirmation date",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .medicalConfirmation.medicalConfirmationDate =
+                "invalid-date";
+        }
+    );
+
+    // Backward compatibility
+    acceptanceTest(
+        "should accept a legacy BPT payload without newly introduced fields",
+        createBptCaregiverApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+
+            delete data.patient.residenceCountry;
+            delete data.patient.hasCaregiver;
+            delete data.medicalConfirmation.medicalConfirmationDate;
+            delete payload.applicationData.household;
         }
     );
 });
