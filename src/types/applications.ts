@@ -57,6 +57,44 @@ export type Application = {
 
 export type ApplicationDetails = Application;
 
+// Lightweight application record for the application listing
+export type ApplicationSummary = Omit<
+    Application,
+    "application_data"
+>;
+
+// Application listing query parameters
+export type ApplicationListQuery = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  programCode?: ProgramCode;
+  status?: ApplicationStatus;
+};
+
+// Application listing pagination metadata
+export type ApplicationPagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+};
+
+// Overall application statistics
+export type ApplicationStatistics = {
+  total: number;
+  submitted: number;
+  underReview: number;
+  approved: number;
+};
+
+// Paginated application listing
+export type ApplicationListResult = {
+  applications: ApplicationSummary[];
+  pagination: ApplicationPagination;
+  statistics: ApplicationStatistics;
+};
+
 // Programme-specific application data
 export type {
   BaApplicationData,
