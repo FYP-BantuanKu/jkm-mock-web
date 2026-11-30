@@ -12,6 +12,7 @@ import {
 import {
   sendApplicationStatusWebhook,
 } from "../services/webhookService";
+import { parsePagination } from "../utils/pagination";
 
 const admin = new Hono<AppEnv>();
 
@@ -36,14 +37,63 @@ const allowedTransitions: Record<
   cancelled: [],
 };
 
-// Retrieve all applications
+// Validate administrative application listing filters
+const applicationListQuerySchema = z.object({
+  search: z.string().trim().max(150).optional(),
+
+  programCode: z.enum([
+    "BA",
+    "BAT",
+    "BPT",
+    "BWE",
+  ]).optional(),
+
+  status: z.enum([
+    "submitted",
+    "under_review",
+    "additional_information_required",
+    "approved",
+    "rejected",
+    "cancelled",
+  ]).optional(),
+});
+
+// Retrieve paginated application summaries
 admin.get("/applications", async (c) => {
+  const pagination = parsePagination(
+      c.req.query("page"),
+      c.req.query("limit")
+  );
+
+  const validation = applicationListQuerySchema.safeParse({
+    search: c.req.query("search"),
+    programCode: c.req.query("programCode"),
+    status: c.req.query("status"),
+  });
+
+  if (!validation.success) {
+    return c.json(
+        {
+          success: false,
+          message: "Invalid application listing filters",
+          errors: z.treeifyError(validation.error),
+        },
+        400
+    );
+  }
+
   try {
-    const applications = await getAllApplications(c.env.jkm_mock_db);
+    const result = await getAllApplications(
+        c.env.jkm_mock_db,
+        pagination,
+        validation.data
+    );
 
     return c.json({
       success: true,
-      data: applications,
+      data: result.applications,
+      pagination: result.pagination,
+      statistics: result.statistics,
     });
   } catch (error) {
     console.error("Failed to retrieve applications:", error);
