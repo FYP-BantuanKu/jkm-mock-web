@@ -1159,7 +1159,7 @@ describe("JKM Mock API - BWE Applications", {
 
     validationTest(
         "should reject negative family or caregiver income",
-        createBweApplicationPayload,
+        createBweSpecialConsiderationApplicationPayload,
         (payload) => {
             payload.applicationData.programSpecificData
                 .familyOrCaregiverMonthlyIncome = -100;
@@ -1174,17 +1174,535 @@ describe("JKM Mock API - BWE Applications", {
         }
     );
 
-    it("should accept unknown nullable family information", async () => {
-        const payload = createBweApplicationPayload();
+    validationTest(
+        "should reject an unknown children declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .hasChildren = null;
+        }
+    );
+
+
+    validationTest(
+        "should reject a missing children declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            delete payload.applicationData.programSpecificData
+                .hasChildren;
+        }
+    );
+
+    validationTest(
+        "should reject missing family living arrangement declaration",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .livesWithFamilyOrCaregiver = null;
+        }
+    );
+
+    validationTest(
+        "should reject missing family dependency declaration",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .dependsOnFamilyOrCaregiver = null;
+        }
+    );
+
+    validationTest(
+        "should reject inapplicable family support declarations",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .livesWithFamilyOrCaregiver = true;
+        }
+    );
+
+    it("should accept an applicant without children or family support", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
 
         const data = payload.applicationData.programSpecificData;
+        const living = payload.applicationData.livingArrangement;
 
-        data.hasChildren = null;
-        data.dependsOnFamilyOrCaregiver = null;
+        data.livesWithFamilyOrCaregiver = false;
+        data.dependsOnFamilyOrCaregiver = false;
         data.familyOrCaregiverMonthlyIncome = null;
+        data.familyOrCaregiverHouseholdSize = null;
+
+        living.livesWithFamily = false;
+        living.dependsOnFamily = false;
+        living.dependsOnCaregiver = false;
 
         await expectValidApplication(payload);
     });
+
+    it("should accept family co-residence without dependency", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
+
+        payload.applicationData.programSpecificData
+            .dependsOnFamilyOrCaregiver = false;
+
+        payload.applicationData.livingArrangement
+            .dependsOnFamily = false;
+
+        payload.applicationData.livingArrangement
+            .dependsOnCaregiver = false;
+
+        await expectValidApplication(payload);
+    });
+
+    it("should accept family dependency without co-residence", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
+
+        payload.applicationData.programSpecificData
+            .livesWithFamilyOrCaregiver = false;
+
+        payload.applicationData.livingArrangement
+            .livesWithFamily = false;
+
+        await expectValidApplication(payload);
+    });
+
+    validationTest(
+        "should reject missing supporting household income",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .familyOrCaregiverMonthlyIncome = null;
+        }
+    );
+
+    validationTest(
+        "should reject missing supporting household size",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .familyOrCaregiverHouseholdSize = null;
+        }
+    );
+
+    validationTest(
+        "should reject zero supporting household size",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .familyOrCaregiverHouseholdSize = 0;
+        }
+    );
+
+    validationTest(
+        "should reject fractional supporting household size",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .familyOrCaregiverHouseholdSize = 1.5;
+        }
+    );
+
+    it("should accept zero supporting household income", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
+
+        payload.applicationData.programSpecificData
+            .familyOrCaregiverMonthlyIncome = 0;
+
+        payload.applicationData.programSpecificData
+            .familyOrCaregiverHouseholdSize = 1;
+
+        await expectValidApplication(payload);
+    });
+
+    validationTest(
+        "should reject inapplicable supporting household income",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .familyOrCaregiverMonthlyIncome = 1000;
+        }
+    );
+
+    validationTest(
+        "should reject inapplicable supporting household size",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .familyOrCaregiverHouseholdSize = 2;
+        }
+    );
+
+    it("should accept separate applicant and supporting household incomes", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
+
+        payload.applicationData.financial
+            .monthlyHouseholdIncome = 500;
+
+        payload.applicationData.programSpecificData
+            .familyOrCaregiverMonthlyIncome = 4500;
+
+        await expectValidApplication(payload);
+    });
+
+    validationTest(
+        "should reject a missing institutional residence declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            delete payload.applicationData.programSpecificData
+                .isInInstitution;
+        }
+    );
+
+    validationTest(
+        "should reject an unknown institutional residence declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .isInInstitution = null;
+        }
+    );
+
+    validationTest(
+        "should reject institutional residence without institution type",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .isInInstitution = true;
+
+            payload.applicationData.livingArrangement
+                .isInInstitution = true;
+        }
+    );
+
+    validationTest(
+        "should reject an unsupported institution type",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = "unsupported_institution";
+
+            living.isInInstitution = true;
+            living.institutionType = "unsupported_institution";
+        }
+    );
+
+    for (const institutionType of [
+        "jkm_institution",
+        "day_care_centre",
+        "residential_care_centre",
+        "other",
+    ]) {
+        it(`should accept a complete ${institutionType} declaration`, async () => {
+            const payload = createBweApplicationPayload();
+
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = institutionType;
+
+            living.isInInstitution = true;
+            living.institutionType = institutionType;
+
+            const isCareCentre =
+                institutionType === "day_care_centre" ||
+                institutionType === "residential_care_centre";
+
+            if (isCareCentre) {
+                data.careCentreReceivesRationGrant = false;
+                data.careCentreProvidesFreeServices = false;
+
+                living.receivesRationGrant = false;
+                living.receivesFreeServices = false;
+            }
+
+            await expectValidApplication(payload);
+        });
+    }
+
+    validationTest(
+        "should reject care centre residence without ration grant declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = "day_care_centre";
+            data.careCentreReceivesRationGrant = null;
+            data.careCentreProvidesFreeServices = false;
+
+            living.isInInstitution = true;
+            living.institutionType = "day_care_centre";
+            living.receivesRationGrant = null;
+            living.receivesFreeServices = false;
+        }
+    );
+
+    validationTest(
+        "should reject care centre residence without free services declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = "residential_care_centre";
+            data.careCentreReceivesRationGrant = true;
+            data.careCentreProvidesFreeServices = null;
+
+            living.isInInstitution = true;
+            living.institutionType = "residential_care_centre";
+            living.receivesRationGrant = true;
+            living.receivesFreeServices = null;
+        }
+    );
+
+    validationTest(
+        "should reject inapplicable institution type",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .institutionType = "other";
+
+            payload.applicationData.livingArrangement
+                .institutionType = "other";
+        }
+    );
+
+    validationTest(
+        "should reject inapplicable care centre ration grant declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .careCentreReceivesRationGrant = false;
+
+            payload.applicationData.livingArrangement
+                .receivesRationGrant = false;
+        }
+    );
+
+    validationTest(
+        "should reject inapplicable care centre free services declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .careCentreProvidesFreeServices = false;
+
+            payload.applicationData.livingArrangement
+                .receivesFreeServices = false;
+        }
+    );
+
+    it("should accept a care centre receiving ration grants and providing free services", async () => {
+        const payload = createBweApplicationPayload();
+
+        const data = payload.applicationData.programSpecificData;
+        const living = payload.applicationData.livingArrangement;
+
+        data.isInInstitution = true;
+        data.institutionType = "residential_care_centre";
+        data.careCentreReceivesRationGrant = true;
+        data.careCentreProvidesFreeServices = true;
+
+        living.isInInstitution = true;
+        living.institutionType = "residential_care_centre";
+        living.receivesRationGrant = true;
+        living.receivesFreeServices = true;
+
+        await expectValidApplication(payload);
+    });
+
+    validationTest(
+        "should reject inconsistent institutional residence",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.livingArrangement
+                .isInInstitution = true;
+        }
+    );
+
+    validationTest(
+        "should reject inconsistent institution type",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = "jkm_institution";
+
+            living.isInInstitution = true;
+            living.institutionType = "other";
+        }
+    );
+
+    validationTest(
+        "should reject inconsistent ration grant declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = "day_care_centre";
+            data.careCentreReceivesRationGrant = true;
+            data.careCentreProvidesFreeServices = false;
+
+            living.isInInstitution = true;
+            living.institutionType = "day_care_centre";
+            living.receivesRationGrant = false;
+            living.receivesFreeServices = false;
+        }
+    );
+
+    validationTest(
+        "should reject inconsistent free services declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+            const living = payload.applicationData.livingArrangement;
+
+            data.isInInstitution = true;
+            data.institutionType = "day_care_centre";
+            data.careCentreReceivesRationGrant = true;
+            data.careCentreProvidesFreeServices = true;
+
+            living.isInInstitution = true;
+            living.institutionType = "day_care_centre";
+            living.receivesRationGrant = true;
+            living.receivesFreeServices = false;
+        }
+    );
+
+    validationTest(
+        "should reject institution name without institutional residence",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.livingArrangement
+                .institutionName = "Test Care Centre";
+        }
+    );
+
+    validationTest(
+        "should reject inferred individual family living arrangement",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.livingArrangement
+                .livesWithFamily = true;
+        }
+    );
+
+    validationTest(
+        "should reject inferred individual family dependency",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.livingArrangement
+                .dependsOnFamily = true;
+        }
+    );
+
+    validationTest(
+        "should reject inferred individual caregiver dependency",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.livingArrangement
+                .dependsOnCaregiver = true;
+        }
+    );
+
+    validationTest(
+        "should reject a reason when special consideration is not requested",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .specialConsiderationReason = "Additional financial assistance";
+        }
+    );
+
+    validationTest(
+        "should reject an excessive income declaration",
+        createBweApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .incomeDeclarationDetails = "a".repeat(3001);
+        }
+    );
+
+    validationTest(
+        "should reject an excessive special consideration reason",
+        createBweSpecialConsiderationApplicationPayload,
+        (payload) => {
+            payload.applicationData.programSpecificData
+                .specialConsiderationReason = "a".repeat(3001);
+        }
+    );
+
+    it("should accept special consideration without an income declaration", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
+
+        payload.applicationData.programSpecificData
+            .incomeDeclarationDetails = null;
+
+        await expectValidApplication(payload);
+    });
+
+    it("should accept a special pathway declaration without requesting special consideration", async () => {
+        const payload = createBweSpecialConsiderationApplicationPayload();
+
+        payload.applicationData.programSpecificData
+            .specialConsiderationRequested = false;
+
+        payload.applicationData.programSpecificData
+            .specialConsiderationReason = null;
+
+        await expectValidApplication(payload);
+    });
+
+    it("should accept an applicant below the preliminary age requirement", async () => {
+        const payload = createBweApplicationPayload();
+
+        payload.applicationData.applicant
+            .dateOfBirth = "1980-01-01";
+
+        await expectValidApplication(payload);
+    });
+
+    for (const status of [
+        "potentially_eligible",
+        "potentially_ineligible",
+        "insufficient_information",
+        "manual_verification",
+    ]) {
+        it(`should accept a BWE application with ${status} preliminary eligibility`, async () => {
+            const payload = createBweApplicationPayload();
+
+            payload.applicationData.preliminaryEligibility = {
+                status,
+                criteriaVersion: 2,
+                assessedAt: new Date().toISOString(),
+            };
+
+            await expectValidApplication(payload);
+        });
+    }
+
+    validationTest(
+        "should reject an outdated six-field BWE submission payload",
+        createBweApplicationPayload,
+        (payload) => {
+            const data = payload.applicationData.programSpecificData;
+
+            delete data.livesWithFamilyOrCaregiver;
+            delete data.familyOrCaregiverHouseholdSize;
+            delete data.isInInstitution;
+            delete data.institutionType;
+            delete data.careCentreReceivesRationGrant;
+            delete data.careCentreProvidesFreeServices;
+        }
+    );
 });
 
 describe("JKM Mock API - Submission Reliability", {
