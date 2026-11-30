@@ -3,8 +3,13 @@ import {
   type CreateApplicationPayload,
   type DbApplication,
   type DbAdminApplication,
+  type DbAdminApplicationSummary,
   type JkmApplicationStatus,
+  type AdminApplicationFilters,
+  type AdminApplicationStatistics,
+  type AdminApplicationListResult,
 } from "../types/application";
+import type { Pagination } from "../utils/pagination";
 
 // Normalize database timestamps to ISO 8601 UTC
 export function normalizeApplicationTimestamp(
@@ -211,22 +216,144 @@ export async function createApplication(
   throw new Error("Failed to create or retrieve application");
 }
 
-// Retrieve all submitted JKM applications for the admin dashboard
+// Retrieve paginated JKM application summaries for the admin dashboard
 export async function getAllApplications(
-    db: D1Database
-): Promise<DbAdminApplication[]> {
+    db: D1Database,
+    pagination: Pagination,
+    filters: AdminApplicationFilters = {}
+): Promise<AdminApplicationListResult> {
+  const conditions: string[] = [];
+  const parameters: string[] = [];
+
+  const search = filters.search?.trim().toLowerCase();
+
+  // Search by reference number, applicant name or identification number
+  if (search) {
+    conditions.push(`
+      (
+        instr(lower(coalesce(a.reference_no, '')), ?) > 0
+        OR instr(lower(a.applicant_name), ?) > 0
+        OR instr(lower(coalesce(a.applicant_identification_no, '')), ?) > 0
+      )
+    `);
+
+    parameters.push(search, search, search);
+  }
+
+  // Filter applications by programme
+  if (filters.programCode) {
+    conditions.push("p.code = ?");
+    parameters.push(filters.programCode);
+  }
+
+  // Filter applications by status
+  if (filters.status) {
+    conditions.push("a.status = ?");
+    parameters.push(filters.status);
+  }
+
+  const whereClause =
+      conditions.length > 0
+          ? `WHERE ${conditions.join(" AND ")}`
+          : "";
+
+  // Retrieve the total number of matching applications
+  const countStatement = db.prepare(`
+    SELECT count(*) AS total
+    FROM jkm_applications a
+    JOIN jkm_programs p ON a.program_id = p.id
+    ${whereClause}
+  `).bind(...parameters);
+
+  // Retrieve overall dashboard statistics
+  const statisticsStatement = db.prepare(`
+    SELECT
+      count(*) AS total,
+      count(CASE WHEN a.status = 'submitted' THEN 1 END)
+        AS submitted,
+      count(CASE WHEN a.status = 'under_review' THEN 1 END)
+        AS underReview,
+      count(CASE WHEN a.status = 'approved' THEN 1 END)
+        AS approved
+    FROM jkm_applications a
+    JOIN jkm_programs p ON a.program_id = p.id
+  `);
+
+  const results = await db.batch([
+    countStatement,
+    statisticsStatement,
+  ]);
+
+  const countResult = results[0].results[0] as
+      | { total: number }
+      | undefined;
+
+  const statisticsResult = results[1].results[0] as
+      | AdminApplicationStatistics
+      | undefined;
+
+  const total = countResult?.total ?? 0;
+
+  const statistics: AdminApplicationStatistics =
+      statisticsResult ?? {
+        total: 0,
+        submitted: 0,
+        underReview: 0,
+        approved: 0,
+      };
+
+  // Keep the requested page within the available page range
+  const totalPages = Math.max(
+      1,
+      Math.ceil(total / pagination.limit)
+  );
+
+  const page = Math.min(
+      pagination.page,
+      totalPages
+  );
+
+  const offset =
+      (page - 1) * pagination.limit;
+
+  // Retrieve lightweight application summaries
   const result = await db
       .prepare(`
         SELECT
-            a.*,
-            p.code AS program_code
+          a.id,
+          a.program_id,
+          a.external_reference,
+          a.source_system,
+          a.reference_no,
+          a.applicant_name,
+          a.applicant_identification_no,
+          a.status,
+          a.submitted_at,
+          a.updated_at,
+          p.code AS program_code
         FROM jkm_applications a
         JOIN jkm_programs p ON a.program_id = p.id
+        ${whereClause}
         ORDER BY julianday(a.submitted_at) DESC, a.id DESC
+        LIMIT ? OFFSET ?
       `)
-      .all<DbAdminApplication>();
+      .bind(
+          ...parameters,
+          pagination.limit,
+          offset
+      )
+      .all<DbAdminApplicationSummary>();
 
-  return result.results;
+  return {
+    applications: result.results,
+    pagination: {
+      page,
+      limit: pagination.limit,
+      total,
+      totalPages,
+    },
+    statistics,
+  };
 }
 
 // Retrieve an application by its internal ID (admin access)
