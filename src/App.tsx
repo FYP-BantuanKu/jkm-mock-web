@@ -1,31 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Header from "./components/layout/Header";
 import ApplicationsPage from "./pages/ApplicationsPage.tsx";
 import LoginPage from "./pages/LoginPage";
 import ApiDocumentationPage from "./pages/ApiDocPage.tsx";
 import { checkSession, logout } from "./services/authService";
-import { ApiError, getApplications, updateApplicationStatus } from "./services/applicationService";
-import type {
-  Application,
-  ApplicationStatus,
-} from "./types/applications";
 
 function App() {
   const isDocumentationPage = window.location.pathname === "/docs";
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [isLoadingApplications, setIsLoadingApplications] = useState(false);
-  const [applicationsError, setApplicationsError] = useState("");
+
   const [adminUsername, setAdminUsername] = useState<string | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
-  const clearAdminState = () => {
+  const clearAdminState = useCallback(() => {
     setAdminUsername(null);
-    setApplications([]);
-    setApplicationsError("");
-  };
+  }, []);
 
   // Check administrator session when the application starts
   useEffect(() => {
@@ -65,54 +56,6 @@ function App() {
     };
   }, [isDocumentationPage]);
 
-  // Retrieve applications after administrator authentication
-  useEffect(() => {
-    // Do not load applications on the documentation page
-    if (isDocumentationPage || !adminUsername) {
-      return;
-    }
-
-    let cancelled = false;
-
-    const loadApplications = async () => {
-      setIsLoadingApplications(true);
-      setApplicationsError("");
-
-      try {
-        const data = await getApplications();
-
-        if (!cancelled) {
-          setApplications(data);
-        }
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-
-        if (error instanceof ApiError && error.status === 401) {
-          clearAdminState();
-          return;
-        }
-
-        setApplicationsError(
-            error instanceof Error
-                ? error.message
-                : "Failed to load applications"
-        );
-      } finally {
-        if (!cancelled) {
-          setIsLoadingApplications(false);
-        }
-      }
-    };
-
-    void loadApplications();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [adminUsername, isDocumentationPage]);
-
   // Handle successful administrator login
   const handleLoginSuccess = async () => {
     const username = await checkSession();
@@ -149,33 +92,6 @@ function App() {
       );
     } finally {
       setIsLoggingOut(false);
-    }
-  };
-
-  // Update application status through Hono API
-  const handleUpdateStatus = async (
-      applicationId: string,
-      newStatus: ApplicationStatus
-  ): Promise<void> => {
-    try {
-      const updatedApplication = await updateApplicationStatus(
-          applicationId,
-          newStatus
-      );
-
-      setApplications((previousApplications) =>
-          previousApplications.map((application) =>
-              application.id === applicationId
-                  ? updatedApplication
-                  : application
-          )
-      );
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        clearAdminState();
-      }
-
-      throw error;
     }
   };
 
@@ -233,27 +149,10 @@ function App() {
               </div>
           )}
 
-          {isLoadingApplications ? (
-              <div className="app-message">
-                <p>Loading applications...</p>
-              </div>
-          ) : applicationsError ? (
-              <div className="app-message" role="alert">
-                <p>{applicationsError}</p>
-
-                <button
-                    type="button"
-                    onClick={() => window.location.reload()}
-                >
-                  Retry
-                </button>
-              </div>
-          ) : (
-              <ApplicationsPage
-                  applications={applications}
-                  onUpdateStatus={handleUpdateStatus}
-              />
-          )}
+          <ApplicationsPage
+              key={adminUsername}
+              onSessionExpired={clearAdminState}
+          />
         </main>
       </div>
   );
