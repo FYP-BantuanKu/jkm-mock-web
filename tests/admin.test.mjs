@@ -386,10 +386,14 @@ describe("JKM Mock API - Admin Application Retrieval", {
     timeout: TEST_TIMEOUT_MS,
     concurrency: false,
 }, () => {
-    it("should retrieve all applications using admin authentication", async () => {
+    it("should retrieve application summaries using admin authentication", async () => {
         const application = await createSubmittedApplication();
 
-        const response = await getAdminApplications();
+        const response = await getAdminApplications({
+            query: {
+                search: application.confirmation.referenceNo,
+            },
+        });
 
         const body = assertSuccessResponse(response, 200);
 
@@ -426,82 +430,15 @@ describe("JKM Mock API - Admin Application Retrieval", {
             retrievedApplication.external_reference,
             application.payload.externalApplicationId
         );
+
+        assert.equal(
+            Object.hasOwn(retrievedApplication, "application_data"),
+            false
+        );
+
+        assert.ok(body.pagination);
+        assert.ok(body.statistics);
     });
-
-    const programmeScenarios = [
-        ["BA", createBaApplicationPayload],
-        ["BAT", createBatApplicationPayload],
-        ["BPT", createBptCaregiverApplicationPayload],
-        ["BWE", createBweApplicationPayload],
-    ];
-
-    for (const [programCode, createPayload] of programmeScenarios) {
-        it(`should retrieve an individual ${programCode} application`, async () => {
-            const application = await createSubmittedApplication(
-                createPayload
-            );
-
-            const { payload, confirmation } = application;
-
-            const response = await getAdminApplication(
-                confirmation.id
-            );
-
-            const body = assertSuccessResponse(response, 200);
-
-            assert.ok(body.data);
-
-            assert.equal(
-                body.data.id,
-                confirmation.id
-            );
-
-            assert.equal(
-                body.data.program_code,
-                programCode
-            );
-
-            assert.equal(
-                body.data.submitted_at,
-                confirmation.submittedAt
-            );
-
-            assert.equal(
-                body.data.status,
-                "submitted"
-            );
-
-            assert.equal(
-                body.data.external_reference,
-                payload.externalApplicationId
-            );
-
-            assert.equal(
-                body.data.reference_no,
-                confirmation.referenceNo
-            );
-
-            assert.equal(
-                body.data.applicant_name,
-                payload.applicantName
-            );
-
-            assert.equal(
-                body.data.applicant_identification_no,
-                payload.applicantIdentificationNo
-            );
-
-            const storedApplicationData =
-                typeof body.data.application_data === "string"
-                    ? JSON.parse(body.data.application_data)
-                    : body.data.application_data;
-
-            assert.deepEqual(
-                storedApplicationData,
-                payload.applicationData
-            );
-        });
-    }
 
     it("should return 404 for a nonexistent application", async () => {
         const response = await getAdminApplication(
@@ -1089,6 +1026,571 @@ describe("JKM Mock API - Concurrent Admin Status Updates", {
         assert.ok(
             Date.parse(finalStatus.updatedAt) >
             Date.parse(previousStatus.updatedAt)
+        );
+    });
+});
+
+describe("JKM Mock API - Admin Application Pagination", {
+    timeout: TEST_TIMEOUT_MS,
+    concurrency: false,
+}, () => {
+    async function retrieveApplications(query = {}) {
+        const response = await getAdminApplications({
+            query,
+        });
+
+        const body = assertSuccessResponse(response, 200);
+
+        assert.ok(Array.isArray(body.data));
+        assert.ok(body.pagination);
+        assert.ok(body.statistics);
+
+        assert.ok(
+            Number.isSafeInteger(body.pagination.page)
+        );
+
+        assert.ok(
+            Number.isSafeInteger(body.pagination.limit)
+        );
+
+        assert.ok(
+            Number.isSafeInteger(body.pagination.total)
+        );
+
+        assert.ok(
+            Number.isSafeInteger(body.pagination.totalPages)
+        );
+
+        assert.ok(body.pagination.page >= 1);
+        assert.ok(body.pagination.limit >= 1);
+        assert.ok(body.pagination.limit <= 20);
+        assert.ok(body.pagination.total >= 0);
+        assert.ok(body.pagination.totalPages >= 1);
+
+        assert.equal(
+            body.pagination.totalPages,
+            Math.max(
+                1,
+                Math.ceil(
+                    body.pagination.total /
+                    body.pagination.limit
+                )
+            )
+        );
+
+        assert.ok(
+            body.pagination.page <=
+            body.pagination.totalPages
+        );
+
+        assert.ok(
+            body.data.length <= body.pagination.limit
+        );
+
+        const expectedLength = Math.min(
+            body.pagination.limit,
+            Math.max(
+                0,
+                body.pagination.total -
+                (
+                    (body.pagination.page - 1) *
+                    body.pagination.limit
+                )
+            )
+        );
+
+        assert.equal(
+            body.data.length,
+            expectedLength
+        );
+
+        return body;
+    }
+
+    it("should return default pagination metadata", async () => {
+        const body = await retrieveApplications();
+
+        assert.equal(body.pagination.page, 1);
+        assert.equal(body.pagination.limit, 10);
+
+        assert.equal(
+            body.pagination.total,
+            body.statistics.total
+        );
+    });
+
+    it("should support a custom page size", async () => {
+        const body = await retrieveApplications({
+            page: 1,
+            limit: 5,
+        });
+
+        assert.equal(body.pagination.page, 1);
+        assert.equal(body.pagination.limit, 5);
+        assert.ok(body.data.length <= 5);
+    });
+
+    it("should cap the maximum page size at 20", async () => {
+        const body = await retrieveApplications({
+            page: 1,
+            limit: 1000,
+        });
+
+        assert.equal(body.pagination.limit, 20);
+        assert.ok(body.data.length <= 20);
+    });
+
+    const invalidPaginationScenarios = [
+        ["zero", 0, 0],
+        ["negative", -1, -5],
+        ["fractional", 1.5, 2.5],
+        ["nonnumeric", "invalid", "invalid"],
+        ["unsafe integer", "9007199254740992", "9007199254740992"],
+    ];
+
+    for (const [label, page, limit] of invalidPaginationScenarios) {
+        it(`should use safe defaults for ${label} pagination`, async () => {
+            const body = await retrieveApplications({
+                page,
+                limit,
+            });
+
+            assert.equal(body.pagination.page, 1);
+            assert.equal(body.pagination.limit, 10);
+        });
+    }
+
+    it("should retrieve consecutive pages without duplicate applications", async () => {
+        for (let index = 0; index < 3; index++) {
+            await createSubmittedApplication();
+        }
+
+        const firstPage = await retrieveApplications({
+            page: 1,
+            limit: 2,
+        });
+
+        const secondPage = await retrieveApplications({
+            page: 2,
+            limit: 2,
+        });
+
+        assert.equal(firstPage.pagination.page, 1);
+        assert.equal(secondPage.pagination.page, 2);
+
+        assert.equal(
+            firstPage.pagination.total,
+            secondPage.pagination.total
+        );
+
+        assert.equal(firstPage.data.length, 2);
+        assert.ok(secondPage.data.length > 0);
+
+        const firstPageIds = new Set(
+            firstPage.data.map((item) => item.id)
+        );
+
+        for (const application of secondPage.data) {
+            assert.equal(
+                firstPageIds.has(application.id),
+                false,
+                "Consecutive pages must not contain duplicate applications"
+            );
+        }
+    });
+
+    it("should clamp an out-of-range page to the last page", async () => {
+        const body = await retrieveApplications({
+            page: 1000000,
+            limit: 10,
+        });
+
+        assert.equal(
+            body.pagination.page,
+            body.pagination.totalPages
+        );
+    });
+
+    it("should search by application reference number", async () => {
+        const application = await createSubmittedApplication();
+
+        const body = await retrieveApplications({
+            search: application.confirmation.referenceNo,
+        });
+
+        assert.ok(
+            body.data.some(
+                (item) =>
+                    item.id === application.confirmation.id
+            )
+        );
+
+        for (const item of body.data) {
+            assert.ok(
+                item.reference_no.toLowerCase().includes(
+                    application.confirmation.referenceNo.toLowerCase()
+                ) ||
+                item.applicant_name.toLowerCase().includes(
+                    application.confirmation.referenceNo.toLowerCase()
+                ) ||
+                (item.applicant_identification_no ?? "")
+                    .toLowerCase()
+                    .includes(
+                        application.confirmation.referenceNo.toLowerCase()
+                    )
+            );
+        }
+    });
+
+    it("should search applicant names case-insensitively", async () => {
+        const application = await createSubmittedApplication();
+
+        const search =
+            application.payload.applicantName.toUpperCase();
+
+        const body = await retrieveApplications({
+            search,
+            limit: 20,
+        });
+
+        assert.ok(body.pagination.total > 0);
+
+        for (const item of body.data) {
+            assert.ok(
+                item.applicant_name.toLowerCase().includes(
+                    search.toLowerCase()
+                ) ||
+                item.reference_no.toLowerCase().includes(
+                    search.toLowerCase()
+                ) ||
+                (item.applicant_identification_no ?? "")
+                    .toLowerCase()
+                    .includes(search.toLowerCase())
+            );
+        }
+    });
+
+    it("should search by applicant identification number", async () => {
+        const application = await createSubmittedApplication();
+
+        const search =
+            application.payload.applicantIdentificationNo;
+
+        assert.ok(search);
+
+        const body = await retrieveApplications({
+            search,
+            limit: 20,
+        });
+
+        assert.ok(body.pagination.total > 0);
+
+        for (const item of body.data) {
+            assert.ok(
+                (item.applicant_identification_no ?? "")
+                    .includes(search) ||
+                item.applicant_name.includes(search) ||
+                item.reference_no.includes(search)
+            );
+        }
+    });
+
+    it("should trim whitespace from search input", async () => {
+        const application = await createSubmittedApplication();
+
+        const referenceNo =
+            application.confirmation.referenceNo;
+
+        const normal = await retrieveApplications({
+            search: referenceNo,
+        });
+
+        const padded = await retrieveApplications({
+            search: `  ${referenceNo}  `,
+        });
+
+        assert.deepEqual(normal.data, padded.data);
+        assert.deepEqual(
+            normal.pagination,
+            padded.pagination
+        );
+    });
+
+    it("should treat SQL wildcard characters as literal search input", async () => {
+        for (const search of ["%", "_"]) {
+            const body = await retrieveApplications({
+                search,
+            });
+
+            for (const item of body.data) {
+                assert.ok(
+                    [
+                        item.reference_no,
+                        item.applicant_name,
+                        item.applicant_identification_no,
+                    ].some(
+                        (value) =>
+                            typeof value === "string" &&
+                            value.includes(search)
+                    )
+                );
+            }
+        }
+    });
+
+    const programmeScenarios = [
+        ["BA", createBaApplicationPayload],
+        ["BAT", createBatApplicationPayload],
+        ["BPT", createBptCaregiverApplicationPayload],
+        ["BWE", createBweApplicationPayload],
+    ];
+
+    for (const [programCode, createPayload] of programmeScenarios) {
+        it(`should filter applications by ${programCode}`, async () => {
+            await createSubmittedApplication(createPayload);
+
+            const body = await retrieveApplications({
+                programCode,
+            });
+
+            assert.ok(body.pagination.total > 0);
+            assert.ok(body.data.length > 0);
+
+            for (const item of body.data) {
+                assert.equal(
+                    item.program_code,
+                    programCode
+                );
+            }
+        });
+    }
+
+    for (const status of APPLICATION_STATUSES) {
+        it(`should filter applications by ${status} status`, async () => {
+            const body = await retrieveApplications({
+                status,
+            });
+
+            for (const item of body.data) {
+                assert.equal(item.status, status);
+            }
+        });
+    }
+
+    it("should combine search, programme and status filters", async () => {
+        const application = await createSubmittedApplication(
+            createBweApplicationPayload
+        );
+
+        const body = await retrieveApplications({
+            search: application.confirmation.referenceNo,
+            programCode: "BWE",
+            status: "submitted",
+        });
+
+        assert.ok(
+            body.data.some(
+                (item) =>
+                    item.id === application.confirmation.id
+            )
+        );
+
+        for (const item of body.data) {
+            assert.equal(item.program_code, "BWE");
+            assert.equal(item.status, "submitted");
+        }
+    });
+
+    it("should return no results for conflicting filters", async () => {
+        const application = await createSubmittedApplication(
+            createBweApplicationPayload
+        );
+
+        const body = await retrieveApplications({
+            search: application.confirmation.referenceNo,
+            programCode: "BWE",
+            status: "approved",
+        });
+
+        assert.deepEqual(body.data, []);
+        assert.equal(body.pagination.total, 0);
+    });
+
+    it("should return valid pagination metadata for empty results", async () => {
+        const body = await retrieveApplications({
+            search: randomUUID(),
+            page: 10,
+            limit: 5,
+        });
+
+        assert.deepEqual(body.data, []);
+        assert.equal(body.pagination.total, 0);
+        assert.equal(body.pagination.page, 1);
+        assert.equal(body.pagination.limit, 5);
+        assert.equal(body.pagination.totalPages, 1);
+    });
+
+    it("should reject an unsupported programme filter", async () => {
+        const response = await getAdminApplications({
+            query: {
+                programCode: "INVALID",
+            },
+        });
+
+        assert.equal(response.status, 400);
+        assert.equal(response.data.success, false);
+    });
+
+    it("should reject an unsupported status filter", async () => {
+        const response = await getAdminApplications({
+            query: {
+                status: "INVALID",
+            },
+        });
+
+        assert.equal(response.status, 400);
+        assert.equal(response.data.success, false);
+    });
+
+    it("should reject search input exceeding 150 characters", async () => {
+        const response = await getAdminApplications({
+            query: {
+                search: "a".repeat(151),
+            },
+        });
+
+        assert.equal(response.status, 400);
+        assert.equal(response.data.success, false);
+    });
+
+    it("should preserve global statistics when filtering applications", async () => {
+        const unfiltered = await retrieveApplications();
+
+        const filtered = await retrieveApplications({
+            programCode: "BWE",
+            status: "submitted",
+        });
+
+        const empty = await retrieveApplications({
+            search: randomUUID(),
+        });
+
+        assert.deepEqual(
+            filtered.statistics,
+            unfiltered.statistics
+        );
+
+        assert.deepEqual(
+            empty.statistics,
+            unfiltered.statistics
+        );
+
+        assert.equal(
+            unfiltered.statistics.total,
+            unfiltered.pagination.total
+        );
+
+        for (const key of [
+            "total",
+            "submitted",
+            "underReview",
+            "approved",
+        ]) {
+            assert.ok(
+                Number.isSafeInteger(
+                    unfiltered.statistics[key]
+                )
+            );
+
+            assert.ok(
+                unfiltered.statistics[key] >= 0
+            );
+        }
+
+        assert.ok(
+            unfiltered.statistics.submitted +
+            unfiltered.statistics.underReview +
+            unfiltered.statistics.approved <=
+            unfiltered.statistics.total
+        );
+    });
+
+    it("should exclude application_data from listing summaries", async () => {
+        const application = await createSubmittedApplication(
+            createBweApplicationPayload
+        );
+
+        const body = await retrieveApplications({
+            search: application.confirmation.referenceNo,
+        });
+
+        assert.ok(body.data.length > 0);
+
+        for (const item of body.data) {
+            assert.equal(
+                Object.hasOwn(item, "application_data"),
+                false
+            );
+
+            assert.ok(item.id);
+            assert.ok(item.reference_no);
+            assert.ok(item.program_code);
+            assert.ok(item.status);
+            assert.ok(item.submitted_at);
+        }
+    });
+
+    it("should retain complete application_data in individual application details", async () => {
+        const application = await createSubmittedApplication(
+            createBweApplicationPayload
+        );
+
+        const listing = await retrieveApplications({
+            search: application.confirmation.referenceNo,
+        });
+
+        const summary = listing.data.find(
+            (item) =>
+                item.id === application.confirmation.id
+        );
+
+        assert.ok(summary);
+
+        assert.equal(
+            Object.hasOwn(summary, "application_data"),
+            false
+        );
+
+        const response = await getAdminApplication(
+            summary.id
+        );
+
+        const body = assertSuccessResponse(response, 200);
+
+        assert.equal(body.data.id, summary.id);
+
+        assert.equal(
+            body.data.reference_no,
+            summary.reference_no
+        );
+
+        assert.equal(
+            body.data.program_code,
+            summary.program_code
+        );
+
+        assert.ok(
+            Object.hasOwn(body.data, "application_data")
+        );
+
+        const applicationData =
+            typeof body.data.application_data === "string"
+                ? JSON.parse(body.data.application_data)
+                : body.data.application_data;
+
+        assert.deepEqual(
+            applicationData,
+            application.payload.applicationData
         );
     });
 });
