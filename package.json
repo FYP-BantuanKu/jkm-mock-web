@@ -1,4 +1,3 @@
-
 {
   "name": "jkm-mock-web",
   "private": true,
@@ -7,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:worker": "wrangler dev --local --port 8787",
+    "typecheck": "tsc -b",
+    "typecheck:worker": "tsc --noEmit -p tsconfig.worker.json",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
