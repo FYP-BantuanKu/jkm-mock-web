@@ -65,6 +65,49 @@ export interface DbAdminApplication extends DbApplication {
   program_code: string;
 }
 
+// Lightweight application record for the admin dashboard
+export type DbAdminApplicationSummary = Omit<
+    DbAdminApplication,
+    "application_data"
+>;
+
+// Supported programme filters
+export type AdminApplicationProgramCode =
+    | "BA"
+    | "BAT"
+    | "BPT"
+    | "BWE";
+
+// Application listing filters
+export interface AdminApplicationFilters {
+  search?: string;
+  programCode?: AdminApplicationProgramCode;
+  status?: JkmApplicationStatus;
+}
+
+// Application pagination metadata
+export interface AdminApplicationPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+// Overall application statistics
+export interface AdminApplicationStatistics {
+  total: number;
+  submitted: number;
+  underReview: number;
+  approved: number;
+}
+
+// Paginated administrative application listing
+export interface AdminApplicationListResult {
+  applications: DbAdminApplicationSummary[];
+  pagination: AdminApplicationPagination;
+  statistics: AdminApplicationStatistics;
+}
+
 export type CreateApplicationPayload = CreateApplicationRequest;
 export type CreateApplicationResult = DbApplication;
 export type ApplicationStatus = JkmApplicationStatus;
