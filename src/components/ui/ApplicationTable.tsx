@@ -1,10 +1,10 @@
-import type { Application } from "../../types/applications";
+import type { ApplicationSummary } from "../../types/applications";
 import { programLabels } from "../../types/applications";
 import StatusBadge from "./StatusBadge";
 
 type ApplicationTableProps = {
-  applications: Application[];
-  onViewApplication: (application: Application) => void;
+  applications: ApplicationSummary[];
+  onViewApplication: (application: ApplicationSummary) => void;
 };
 
 function formatDate(dateString: string): string {
