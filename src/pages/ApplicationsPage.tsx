@@ -1,35 +1,80 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ApplicationTable from "../components/ui/ApplicationTable";
 import StatCard from "../components/ui/StatCard";
 import ApplicationDetailsPage from "./ApplicationDetailsPage";
+
+import {
+  ApiError,
+  getApplications,
+  getApplicationDetails,
+  updateApplicationStatus,
+} from "../services/applicationService";
+
 import type {
   Application,
+  ApplicationSummary,
   ApplicationStatus,
+  ApplicationPagination,
+  ApplicationStatistics,
   ProgramCode,
 } from "../types/applications";
 
 type ApplicationsPageProps = {
-  applications: Application[];
-  onUpdateStatus: (
-      applicationId: string,
-      newStatus: ApplicationStatus
-  ) => Promise<void>;
+  onSessionExpired: () => void;
 };
 
 const ITEMS_PER_PAGE = 10;
+const SEARCH_DEBOUNCE_MS = 300;
 
 export default function ApplicationsPage({
-  applications,
-  onUpdateStatus
+    onSessionExpired
 }: ApplicationsPageProps) {
+  const [applications, setApplications] =
+      useState<ApplicationSummary[]>([]);
+
+  const [pagination, setPagination] =
+      useState<ApplicationPagination>({
+        page: 1,
+        limit: ITEMS_PER_PAGE,
+        total: 0,
+        totalPages: 1,
+      });
+
+  const [statistics, setStatistics] =
+      useState<ApplicationStatistics>({
+        total: 0,
+        submitted: 0,
+        underReview: 0,
+        approved: 0,
+      });
+
   const [currentPage, setCurrentPage] = useState(1);
+  const [isLoadingApplications, setIsLoadingApplications] = useState(true);
+  const [applicationsError, setApplicationsError] = useState("");
+  const [listingRefreshKey, setListingRefreshKey] = useState(0);
 
   const [
     selectedApplicationId,
     setSelectedApplicationId
   ] = useState<string | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedApplication, setSelectedApplication] =
+      useState<Application | null>(null);
+
+  const [isLoadingDetails, setIsLoadingDetails] =
+      useState(false);
+
+  const [detailsError, setDetailsError] =
+      useState("");
+
+  const [detailsRefreshKey, setDetailsRefreshKey] =
+      useState(0);
+
+  const [searchQuery, setSearchQuery] =
+      useState("");
+
+  const [debouncedSearchQuery, setDebouncedSearchQuery] =
+      useState("");
 
   const [programFilter, setProgramFilter] =
       useState<ProgramCode | "all">("all");
@@ -37,117 +82,298 @@ export default function ApplicationsPage({
   const [statusFilter, setStatusFilter] =
       useState<ApplicationStatus | "all">("all");
 
-  const totalApplications = applications.length;
+  // Delay search requests until the administrator stops typing.
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+      setCurrentPage(1);
+    }, SEARCH_DEBOUNCE_MS);
 
-  // Retrieve the latest selected application.
-  const selectedApplication =
-      applications.find(
-          (application) =>
-              application.id === selectedApplicationId
-      ) ?? null;
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [searchQuery]);
 
-  // Filter applications by search query, programme and status.
-  const filteredApplications = applications.filter(
-      (application) => {
-        const query = searchQuery.trim().toLowerCase();
+  // Retrieve paginated application summaries.
+  useEffect(() => {
+    // Do not load the overview while reviewing an application.
+    if (selectedApplicationId !== null) {
+      return;
+    }
 
-        const matchesSearch =
-            !query ||
-            (application.reference_no || "")
-                .toLowerCase()
-                .includes(query) ||
-            application.applicant_name
-                .toLowerCase()
-                .includes(query) ||
-            (application.applicant_identification_no || "")
-                .toLowerCase()
-                .includes(query);
+    // Wait for the current search input to settle.
+    if (searchQuery.trim() !== debouncedSearchQuery) {
+      return;
+    }
 
-        const matchesProgram =
-            programFilter === "all" ||
-            application.program_code === programFilter;
+    const controller = new AbortController();
 
-        const matchesStatus =
-            statusFilter === "all" ||
-            application.status === statusFilter;
+    const loadApplications = async () => {
+      setIsLoadingApplications(true);
+      setApplicationsError("");
 
-        return (
-            matchesSearch &&
-            matchesProgram &&
-            matchesStatus
+      try {
+        const result = await getApplications(
+            {
+              page: currentPage,
+              limit: ITEMS_PER_PAGE,
+              search: debouncedSearchQuery,
+              programCode:
+                  programFilter === "all"
+                      ? undefined
+                      : programFilter,
+              status:
+                  statusFilter === "all"
+                      ? undefined
+                      : statusFilter,
+            },
+            controller.signal
         );
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setApplications(result.applications);
+        setPagination(result.pagination);
+        setStatistics(result.statistics);
+
+        // The backend may adjust a page that is out of range
+        if (result.pagination.page !== currentPage) {
+          setCurrentPage(result.pagination.page);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (
+            error instanceof ApiError &&
+            error.status === 401
+        ) {
+          onSessionExpired();
+          return;
+        }
+
+        setApplicationsError(
+            error instanceof Error
+                ? error.message
+                : "Failed to load applications"
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingApplications(false);
+        }
       }
-  );
+    };
 
-  const totalFilteredApplications =
-      filteredApplications.length;
+    void loadApplications();
 
-  // Pagination
-  const totalPages = Math.max(
-      1,
-      Math.ceil(
-          totalFilteredApplications / ITEMS_PER_PAGE
-      )
-  );
+    return () => {
+      controller.abort();
+    };
+  }, [
+    currentPage,
+    searchQuery,
+    debouncedSearchQuery,
+    programFilter,
+    statusFilter,
+    listingRefreshKey,
+    selectedApplicationId,
+    onSessionExpired,
+  ]);
 
-  const activePage = Math.min(
-      currentPage,
-      totalPages
-  );
+  // Retrieve the complete selected application
+  useEffect(() => {
+    if (!selectedApplicationId) {
+      return;
+    }
 
-  const startIndex =
-      (activePage - 1) * ITEMS_PER_PAGE;
+    const controller = new AbortController();
 
-  const endIndex =
-      startIndex + ITEMS_PER_PAGE;
+    const loadApplicationDetails = async () => {
+      setIsLoadingDetails(true);
+      setDetailsError("");
 
-  const paginatedApplications =
-      filteredApplications.slice(
-          startIndex,
-          endIndex
-      );
+      try {
+        const application = await getApplicationDetails(
+            selectedApplicationId,
+            controller.signal
+        );
 
-  // Application statistics
-  const submittedCount = applications.filter(
-      (application) =>
-          application.status === "submitted"
-  ).length;
+        if (!controller.signal.aborted) {
+          setSelectedApplication(application);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
 
-  const reviewingCount = applications.filter(
-      (application) =>
-          application.status === "under_review"
-  ).length;
+        if (
+            error instanceof ApiError &&
+            error.status === 401
+        ) {
+          onSessionExpired();
+          return;
+        }
 
-  const approvedCount = applications.filter(
-      (application) =>
-          application.status === "approved"
-  ).length;
+        setDetailsError(
+            error instanceof Error
+                ? error.message
+                : "Failed to load application details"
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingDetails(false);
+        }
+      }
+    };
 
-  // Open the application details page.
+    void loadApplicationDetails();
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    selectedApplicationId,
+    detailsRefreshKey,
+    onSessionExpired,
+  ]);
+
+  // Open the application details page
   const handleViewApplication = (
-      application: Application
+      application: ApplicationSummary
   ) => {
+    setSelectedApplication(null);
+    setDetailsError("");
+    setIsLoadingDetails(true);
     setSelectedApplicationId(application.id);
   };
 
-  // Return to the applications overview.
+  // Return to the applications overview
   const handleBackToOverview = () => {
     setSelectedApplicationId(null);
+    setSelectedApplication(null);
+    setDetailsError("");
+    setIsLoadingDetails(false);
+    setIsLoadingApplications(true);
   };
 
-  // Update application status through the backend API.
+  // Update application status through the backend API
   const handleUpdateApplicationStatus = async (
       applicationId: string,
       newStatus: ApplicationStatus
   ): Promise<void> => {
-    await onUpdateStatus(
-        applicationId,
-        newStatus
-    );
+    try {
+      const updatedApplication =
+          await updateApplicationStatus(
+              applicationId,
+              newStatus
+          );
+
+      // Update the currently displayed complete application
+      setSelectedApplication((previousApplication) =>
+          previousApplication?.id === applicationId
+              ? updatedApplication
+              : previousApplication
+      );
+
+      // Refresh the overview and global statistics when returning
+      setListingRefreshKey((previousKey) =>
+          previousKey + 1
+      );
+    } catch (error) {
+      if (
+          error instanceof ApiError &&
+          error.status === 401
+      ) {
+        onSessionExpired();
+      }
+
+      throw error;
+    }
   };
 
-  // Display application details instead of the overview.
-  if (selectedApplication) {
+  // Application statistics
+  const totalApplications = statistics.total;
+  const submittedCount = statistics.submitted;
+  const reviewingCount = statistics.underReview;
+  const approvedCount = statistics.approved;
+
+  // Server-side pagination
+  const totalFilteredApplications = pagination.total;
+  const totalPages = pagination.totalPages;
+  const activePage = pagination.page;
+
+  const startIndex = (activePage - 1) * pagination.limit;
+  const endIndex = startIndex + applications.length;
+  const isSearchPending = searchQuery.trim() !== debouncedSearchQuery;
+  const isListingPending = isLoadingApplications || isSearchPending;
+
+  // Display a maximum of five consecutive page buttons
+  const visiblePageCount = Math.min(5, totalPages);
+
+  const firstVisiblePage = Math.max(
+      1,
+      Math.min(
+          activePage - 2,
+          totalPages - visiblePageCount + 1
+      )
+  );
+
+  const visiblePages = Array.from(
+      { length: visiblePageCount },
+      (_, index) => firstVisiblePage + index
+  );
+
+  // Display application details instead of the overview
+  if (selectedApplicationId) {
+    if (isLoadingDetails) {
+      return (
+          <div className="app-message">
+            <p>Loading application details...</p>
+
+            <button
+                type="button"
+                onClick={handleBackToOverview}
+            >
+              Back to Applications
+            </button>
+          </div>
+      );
+    }
+
+    if (detailsError || !selectedApplication) {
+      return (
+          <div className="app-message" role="alert">
+            <p>
+              {detailsError ||
+                  "Application details are unavailable."}
+            </p>
+
+            <button
+                type="button"
+                onClick={() => {
+                  setIsLoadingDetails(true);
+
+                  setDetailsRefreshKey(
+                      (previousKey) => previousKey + 1
+                  );
+                }}
+            >
+              Retry
+            </button>
+
+            <button
+                type="button"
+                onClick={handleBackToOverview}
+            >
+              Back to Applications
+            </button>
+          </div>
+      );
+    }
+
     return (
         <ApplicationDetailsPage
             key={selectedApplication.id}
@@ -199,16 +425,23 @@ export default function ApplicationsPage({
               <h2>All Applications</h2>
 
               <p>
-                Showing{" "}
-                {totalFilteredApplications === 0
-                    ? 0
-                    : startIndex + 1}
-                –
-                {Math.min(
-                    endIndex,
-                    totalFilteredApplications
-                )}{" "}
-                of {totalFilteredApplications} applications
+                {isListingPending ? (
+                    "Loading applications..."
+                ) : applicationsError ? (
+                    "Unable to retrieve applications."
+                ) : (
+                    <>
+                      Showing{" "}
+                      {applications.length === 0
+                          ? 0
+                          : startIndex + 1}
+                      –
+                      {applications.length === 0
+                          ? 0
+                          : endIndex}{" "}
+                      of {totalFilteredApplications} applications
+                    </>
+                )}
               </p>
             </div>
 
@@ -217,13 +450,10 @@ export default function ApplicationsPage({
                   type="search"
                   placeholder="Search reference or applicant..."
                   aria-label="Search applications"
+                  maxLength={150}
                   value={searchQuery}
                   onChange={(event) => {
-                    setSearchQuery(
-                        event.target.value
-                    );
-
-                    setCurrentPage(1);
+                    setSearchQuery(event.target.value);
                   }}
               />
 
@@ -232,6 +462,8 @@ export default function ApplicationsPage({
                   aria-label="Filter applications by programme"
                   value={programFilter}
                   onChange={(event) => {
+                    setIsLoadingApplications(true);
+
                     setProgramFilter(
                         event.target.value as
                             | ProgramCode
@@ -266,6 +498,8 @@ export default function ApplicationsPage({
                   aria-label="Filter applications by status"
                   value={statusFilter}
                   onChange={(event) => {
+                    setIsLoadingApplications(true);
+
                     setStatusFilter(
                         event.target.value as
                             | ApplicationStatus
@@ -306,63 +540,129 @@ export default function ApplicationsPage({
             </div>
           </div>
 
-          <ApplicationTable
-              applications={paginatedApplications}
-              onViewApplication={handleViewApplication}
-          />
-
-          {totalPages > 1 && (
-              <div className="applications-page__pagination">
-                <button
-                    type="button"
-                    disabled={activePage === 1}
-                    onClick={() =>
-                        setCurrentPage(activePage - 1)
-                    }
-                >
-                  Previous
-                </button>
-
-                <div className="applications-page__page-numbers">
-                  {Array.from(
-                      { length: totalPages },
-                      (_, index) => index + 1
-                  ).map((page) => (
-                      <button
-                          key={page}
-                          type="button"
-                          aria-label={`Go to page ${page}`}
-                          aria-current={
-                            page === activePage
-                                ? "page"
-                                : undefined
-                          }
-                          className={
-                            page === activePage
-                                ? "applications-page__page--active"
-                                : ""
-                          }
-                          onClick={() =>
-                              setCurrentPage(page)
-                          }
-                      >
-                        {page}
-                      </button>
-                  ))}
-                </div>
+          {isListingPending ? (
+              <div className="app-message">
+                <p>Loading applications...</p>
+              </div>
+          ) : applicationsError ? (
+              <div className="app-message" role="alert">
+                <p>{applicationsError}</p>
 
                 <button
                     type="button"
-                    disabled={
-                        activePage === totalPages
-                    }
-                    onClick={() =>
-                        setCurrentPage(activePage + 1)
-                    }
+                    onClick={() => {
+                      setIsLoadingApplications(true);
+
+                      setListingRefreshKey(
+                          (previousKey) => previousKey + 1
+                      );
+                    }}
                 >
-                  Next
+                  Retry
                 </button>
               </div>
+          ) : (
+              <>
+                <ApplicationTable
+                    applications={applications}
+                    onViewApplication={handleViewApplication}
+                />
+
+                {totalPages > 1 && (
+                    <div className="applications-page__pagination">
+                      <button
+                          type="button"
+                          disabled={activePage === 1}
+                          onClick={() => {
+                            setIsLoadingApplications(true);
+                            setCurrentPage(activePage - 1);
+                          }}
+                      >
+                        Previous
+                      </button>
+
+                      <div className="applications-page__page-numbers">
+                        {firstVisiblePage > 1 && (
+                            <>
+                              <button
+                                  type="button"
+                                  aria-label="Go to first page"
+                                  onClick={() => {
+                                    setIsLoadingApplications(true);
+                                    setCurrentPage(1);
+                                  }}
+                              >
+                                1
+                              </button>
+
+                              {firstVisiblePage > 2 && (
+                                  <span>…</span>
+                              )}
+                            </>
+                        )}
+
+                        {visiblePages.map((page) => (
+                            <button
+                                key={page}
+                                type="button"
+                                aria-label={`Go to page ${page}`}
+                                aria-current={
+                                  page === activePage
+                                      ? "page"
+                                      : undefined
+                                }
+                                className={
+                                  page === activePage
+                                      ? "applications-page__page--active"
+                                      : ""
+                                }
+                                disabled={page === activePage}
+                                onClick={() => {
+                                  setIsLoadingApplications(true);
+                                  setCurrentPage(page);
+                                }}
+                            >
+                              {page}
+                            </button>
+                        ))}
+
+                        {visiblePages[
+                        visiblePages.length - 1
+                            ] < totalPages && (
+                            <>
+                              {visiblePages[
+                              visiblePages.length - 1
+                                  ] < totalPages - 1 && (
+                                  <span>…</span>
+                              )}
+
+                              <button
+                                  type="button"
+                                  aria-label="Go to last page"
+                                  onClick={() => {
+                                    setIsLoadingApplications(true);
+                                    setCurrentPage(totalPages);
+                                  }}
+                              >
+                                {totalPages}
+                              </button>
+                            </>
+                        )}
+                      </div>
+
+                      <button
+                          type="button"
+                          disabled={activePage === totalPages}
+                          onClick={() => {
+                            setIsLoadingApplications(true);
+                            setCurrentPage(activePage + 1);
+                          }}
+                      >
+                        Next
+                      </button>
+                    </div>
+                )}
+              </>
           )}
         </div>
       </div>
