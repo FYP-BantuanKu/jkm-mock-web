@@ -2,6 +2,11 @@ import type {
   Application,
   ApplicationDetails,
   ApplicationStatus,
+  ApplicationSummary,
+  ApplicationListQuery,
+  ApplicationListResult,
+  ApplicationPagination,
+  ApplicationStatistics,
 } from "../types/applications";
 
 const API_BASE_URL = "/api/v1/admin";
@@ -10,6 +15,8 @@ type ApiResponse<T> = {
   success: boolean;
   data?: T;
   message?: string;
+  pagination?: ApplicationPagination;
+  statistics?: ApplicationStatistics;
 };
 
 export class ApiError extends Error {
@@ -22,10 +29,10 @@ export class ApiError extends Error {
   }
 }
 
-async function apiRequest<T>(
+async function apiRequestResponse<T>(
     endpoint: string,
     options: RequestInit = {}
-): Promise<T> {
+): Promise<ApiResponse<T> & { data: T }> {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     credentials: "include",
@@ -44,20 +51,94 @@ async function apiRequest<T>(
     );
   }
 
+  return {
+    ...result,
+    data: result.data,
+  };
+}
+
+async function apiRequest<T>(
+    endpoint: string,
+    options: RequestInit = {}
+): Promise<T> {
+  const result = await apiRequestResponse<T>(
+      endpoint,
+      options
+  );
+
   return result.data;
 }
 
-// Retrieve all JKM applications
-export async function getApplications(): Promise<Application[]> {
-  return apiRequest<Application[]>("/applications");
+// Retrieve paginated JKM application summaries
+export async function getApplications(
+    query: ApplicationListQuery = {},
+    signal?: AbortSignal
+): Promise<ApplicationListResult> {
+  const parameters = new URLSearchParams();
+
+  if (query.page !== undefined) {
+    parameters.set("page", String(query.page));
+  }
+
+  if (query.limit !== undefined) {
+    parameters.set("limit", String(query.limit));
+  }
+
+  const search = query.search?.trim();
+
+  if (search) {
+    parameters.set("search", search);
+  }
+
+  if (query.programCode) {
+    parameters.set(
+        "programCode",
+        query.programCode
+    );
+  }
+
+  if (query.status) {
+    parameters.set("status", query.status);
+  }
+
+  const queryString = parameters.toString();
+
+  const endpoint = queryString
+      ? `/applications?${queryString}`
+      : "/applications";
+
+  const result =
+      await apiRequestResponse<ApplicationSummary[]>(
+          endpoint,
+          { signal }
+      );
+
+  if (
+      !Array.isArray(result.data) ||
+      !result.pagination ||
+      !result.statistics
+  ) {
+    throw new ApiError(
+        "Invalid application listing response",
+        502
+    );
+  }
+
+  return {
+    applications: result.data,
+    pagination: result.pagination,
+    statistics: result.statistics,
+  };
 }
 
 // Retrieve an individual JKM application
 export async function getApplicationDetails(
-    applicationId: string
+    applicationId: string,
+    signal?: AbortSignal
 ): Promise<ApplicationDetails> {
   return apiRequest<ApplicationDetails>(
-      `/applications/${encodeURIComponent(applicationId)}`
+      `/applications/${encodeURIComponent(applicationId)}`,
+      { signal }
   );
 }
 
