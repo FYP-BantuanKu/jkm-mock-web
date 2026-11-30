@@ -425,8 +425,27 @@ export function assertSameApplication(first, second) {
 
 
 export async function getAdminApplications(options = {}) {
-    return apiRequest("/admin/applications", {
-        ...options,
+    const {
+        query = {},
+        ...requestOptions
+    } = options;
+
+    const params = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null) {
+            params.set(key, String(value));
+        }
+    }
+
+    const queryString = params.toString();
+
+    const endpoint = queryString
+        ? `/admin/applications?${queryString}`
+        : "/admin/applications";
+
+    return apiRequest(endpoint, {
+        ...requestOptions,
         method: "GET",
         admin: true,
     });
