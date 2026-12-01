@@ -146,6 +146,16 @@ applications.post("/", async (c) => {
   const validation = createApplicationSchema.safeParse(body);
 
   if (!validation.success) {
+    console.warn(
+        "[JKM Application] Payload validation failed",
+        {
+          issues: validation.error.issues.map((issue) => ({
+            path: issue.path.map(String).join("."),
+            code: issue.code,
+          })),
+        }
+    );
+
     return c.json(
         {
           success: false,
