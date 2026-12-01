@@ -16,6 +16,7 @@
     "test": "node --env-file=.dev.vars --test --test-concurrency=1 tests/*.test.mjs",
     "test:applications": "node --env-file=.dev.vars --test tests/applications.test.mjs",
     "test:admin": "node --env-file=.dev.vars --test tests/admin.test.mjs",
+    "test:display": "node --test tests/bweDisplay.test.mjs",
     "deploy": "npm run build && wrangler deploy",
     "tail:api": "wrangler tail"
   },
