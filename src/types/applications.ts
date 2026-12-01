@@ -11,8 +11,12 @@ import {
 } from "../../worker/schemas/applications/bptSchema";
 
 import {
-  bweApplicationDataSchema,
-} from "../../worker/schemas/applications/bweSchema";
+  bweDisplayApplicationDataSchema,
+} from "../schemas/bweDisplaySchema";
+
+import type {
+  BweDisplayApplicationData,
+} from "../schemas/bweDisplaySchema";
 
 import type {
   BaApplicationData,
@@ -108,7 +112,7 @@ export type ApplicationDataByProgram = {
   BA: BaApplicationData;
   BAT: BatApplicationData;
   BPT: BptApplicationData;
-  BWE: BweApplicationData;
+  BWE: BweDisplayApplicationData;
 };
 
 // Validated application data with programme discrimination
@@ -261,7 +265,7 @@ export function parseApplicationData(
 
       case "BWE": {
         const result =
-            bweApplicationDataSchema.safeParse(parsed);
+            bweDisplayApplicationDataSchema.safeParse(parsed);
 
         return result.success
             ? {
