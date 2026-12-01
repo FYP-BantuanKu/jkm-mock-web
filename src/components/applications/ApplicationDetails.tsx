@@ -194,7 +194,11 @@ const fieldLabels: Record<string, string> = {
 
   // BWE
   hasChildren: "Has Children",
+  livesWithFamilyOrCaregiver: "Lives with Family or Caregiver",
   dependsOnFamilyOrCaregiver: "Depends on Family or Caregiver",
+  familyOrCaregiverHouseholdSize: "Family / Caregiver Household Size",
+  careCentreReceivesRationGrant: "Care Centre Receives Ration Grant",
+  careCentreProvidesFreeServices: "Care Centre Provides Free Services",
   incomeDeclarationDetails: "Income Declaration Details",
   specialConsiderationRequested: "Special Consideration Requested",
   specialConsiderationReason: "Reason for Special Consideration",
@@ -233,6 +237,10 @@ const enumValueLabels: Record<string, string> = {
   full_time: "Full-time",
   part_time: "Part-time",
   self_employed: "Self-employed",
+
+  jkm_institution: "JKM Institution",
+  day_care_centre: "Day Care Centre",
+  residential_care_centre: "Residential Care Centre",
 };
 
 function formatStatus(status: string): string {
@@ -908,7 +916,7 @@ function BptProgrammeTab({
 }
 
 // BWE program-specific information
-function BweProgrammeTab({
+function BweProgramTab({
     applicationData
 }: {
   applicationData: Extract<
@@ -923,16 +931,56 @@ function BweProgrammeTab({
       <div className="application-details__sections">
         <SectionCard
             title="Family and Caregiver Support"
-            description="Information about family members and financial support received by the applicant."
+            description="Information about the applicant's children, living arrangements and dependency on family members or caregivers."
         >
           {renderFields({
-            hasChildren: programmeData.hasChildren,
+            hasChildren:
+            programmeData.hasChildren,
+
+            livesWithFamilyOrCaregiver:
+            programmeData.livesWithFamilyOrCaregiver,
 
             dependsOnFamilyOrCaregiver:
             programmeData.dependsOnFamilyOrCaregiver,
+          })}
+        </SectionCard>
 
+        <SectionCard
+            title="Supporting Household Information"
+            description="Financial and household information relating to the family members or caregivers supporting the applicant."
+        >
+          {renderFields({
             familyOrCaregiverMonthlyIncome:
             programmeData.familyOrCaregiverMonthlyIncome,
+
+            familyOrCaregiverHouseholdSize:
+            programmeData.familyOrCaregiverHouseholdSize,
+          })}
+        </SectionCard>
+
+        <SectionCard
+            title="Institutional Residence"
+            description="Information about institutional residence and the type of institution declared by the applicant."
+        >
+          {renderFields({
+            isInInstitution:
+            programmeData.isInInstitution,
+
+            institutionType:
+            programmeData.institutionType,
+          })}
+        </SectionCard>
+
+        <SectionCard
+            title="Care Centre Information"
+            description="Information about ration grants and free services provided by the care centre."
+        >
+          {renderFields({
+            careCentreReceivesRationGrant:
+            programmeData.careCentreReceivesRationGrant,
+
+            careCentreProvidesFreeServices:
+            programmeData.careCentreProvidesFreeServices,
           })}
         </SectionCard>
 
@@ -992,7 +1040,7 @@ function ProgrammeTab({
 
     case "BWE":
       return (
-          <BweProgrammeTab
+          <BweProgramTab
               applicationData={applicationData}
           />
       );
