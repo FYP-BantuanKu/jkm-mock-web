@@ -7,6 +7,7 @@ import type {
   ApplicationListResult,
   ApplicationPagination,
   ApplicationStatistics,
+  DocumentAccessResult,
 } from "../types/applications";
 
 const API_BASE_URL = "/api/v1/admin";
@@ -154,6 +155,22 @@ export async function updateApplicationStatus(
         body: JSON.stringify({
           status: newStatus,
         }),
+      }
+  );
+}
+
+// Request temporary access to a supporting document
+export async function getSupportingDocumentAccess(
+    applicationId: string,
+    documentId: string,
+    signal?: AbortSignal
+): Promise<DocumentAccessResult> {
+  return apiRequest<DocumentAccessResult>(
+      `/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(documentId)}/access`,
+      {
+        method: "POST",
+        cache: "no-store",
+        signal,
       }
   );
 }
