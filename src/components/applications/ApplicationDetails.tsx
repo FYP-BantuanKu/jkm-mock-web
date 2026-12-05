@@ -16,6 +16,9 @@ import {
   parseApplicationData,
 } from "../../types/applications";
 
+import { ExternalLink, LoaderCircle } from "lucide-react";
+import useSupportingDocumentAccess from "../../hooks/useSupportingDocumentAccess";
+
 type ApplicationDetailsProps = {
   application: Application;
   onBack: () => void;
@@ -1055,14 +1058,23 @@ function ProgrammeTab({
   }
 }
 
-// Supporting document metadata
+// Supporting documents and secure document access
 function DocumentsTab({
-    applicationData
-}: {
+                        applicationData,
+                        documentAccess
+                      }: {
   applicationData: ParsedApplicationData;
+  documentAccess: ReturnType<typeof useSupportingDocumentAccess>;
 }) {
   const documents =
       applicationData.data.supportingDocuments;
+
+  const {
+    loadingDocumentId,
+    isLoading,
+    error,
+    handleViewDocument,
+  } = documentAccess;
 
   return (
       <div className="application-details__sections">
@@ -1076,19 +1088,92 @@ function DocumentsTab({
             }
         >
           <p className="application-details__notice">
-            Only supporting document metadata is
-            available in the JKM Mock System.
-            Original document files are not stored
-            in this system.
+            Original supporting documents are securely stored
+            in BantuanKu. Authorised officers can request
+            temporary access to review the documents.
+            Original files are not stored in the JKM mock system.
           </p>
 
-          <RecordList
-              records={documents}
-              titleKey="originalFilename"
-              subtitleKey="documentType"
-              recordLabel="Supporting Document"
-              emptyMessage="No supporting documents recorded."
-          />
+          {!documents ? (
+              <EmptyState
+                  message="This information was not submitted."
+              />
+          ) : documents.length === 0 ? (
+              <EmptyState
+                  message="No supporting documents recorded."
+              />
+          ) : (
+              <div className="application-details__records">
+                {documents.map((document, index) => (
+                    <div
+                        key={document.documentId}
+                        className="application-details__record  application-details__record--document"
+                    >
+                      <div className="application-details__record-heading">
+                        <div className="application-details__record-avatar">
+                          {index + 1}
+                        </div>
+
+                        <div className="application-details__document-heading">
+                          <h4>
+                            {document.originalFilename}
+                          </h4>
+
+                          <p>
+                            {formatValue(
+                                "documentType",
+                                document.documentType
+                            )}
+                          </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            className="application-details__document-view"
+                            disabled={isLoading}
+                            aria-busy={
+                                loadingDocumentId === document.documentId
+                            }
+                            aria-label={`View document ${document.originalFilename}`}
+                            onClick={() => {
+                              void handleViewDocument(document.documentId);
+                            }}
+                        >
+                          {loadingDocumentId === document.documentId ? (
+                              <>
+                                <LoaderCircle
+                                    size={16}
+                                    className="application-details__document-spinner"
+                                    aria-hidden="true"
+                                />
+                                Opening...
+                              </>
+                          ) : (
+                              <>
+                                <ExternalLink
+                                    size={16}
+                                    aria-hidden="true"
+                                />
+                                View Document
+                              </>
+                          )}
+                        </button>
+                      </div>
+
+                      {error?.documentId === document.documentId && (
+                          <p
+                              className="application-details__document-error"
+                              role="alert"
+                          >
+                            {error.message}
+                          </p>
+                      )}
+
+                      {renderFields(document)}
+                    </div>
+                ))}
+              </div>
+          )}
         </SectionCard>
       </div>
   );
@@ -1164,16 +1249,15 @@ export default function ApplicationDetails({
   onBack,
   onUpdateStatus
 }: ApplicationDetailsProps) {
-  const [activeTab, setActiveTab] =
-      useState<ApplicationDetailsTab>("personal");
+  const [activeTab, setActiveTab] = useState<ApplicationDetailsTab>("personal");
+  const documentAccess = useSupportingDocumentAccess(application.id);
 
   const applicationData = useMemo(
       () => parseApplicationData(application),
       [application]
   );
 
-  const canUpdateStatus =
-      allowedStatusTransitions[application.status].length > 0;
+  const canUpdateStatus = allowedStatusTransitions[application.status].length > 0;
 
   const showHealthTab =
       application.program_code === "BAT" ||
@@ -1246,6 +1330,7 @@ export default function ApplicationDetails({
         return (
             <DocumentsTab
                 applicationData={applicationData}
+                documentAccess={documentAccess}
             />
         );
 

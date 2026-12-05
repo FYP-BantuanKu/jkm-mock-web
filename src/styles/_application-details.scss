@@ -419,14 +419,6 @@
 
   // Household members, caregivers, welfare assistance
   // and supporting document records
-  &__records {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    gap: 12px;
-    margin-top: 8px;
-  }
-
   &__record {
     min-width: 0;
     padding: 16px;
@@ -440,6 +432,23 @@
       font-weight: 600;
       color: #111827;
       overflow-wrap: anywhere;
+    }
+
+    // Supporting document record
+    &--document {
+      border-color: #e2e8f0;
+      background: #ffffff;
+
+      .application-details__record-heading {
+        align-items: flex-start;
+      }
+
+      .application-details__record-avatar {
+        box-sizing: border-box;
+        border: 1px solid #dbeafe;
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
     }
   }
 
@@ -483,6 +492,89 @@
     color: #2563eb;
     font-size: 14px;
     font-weight: 700;
+  }
+
+  // Supporting document filename and document type
+  &__document-heading {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+
+    h4 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: #111827;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #64748b;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  // Supporting document access button
+  &__document-view {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    gap: 6px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+            background 0.15s ease,
+            border-color 0.15s ease;
+
+    &:hover:not(:disabled) {
+      border-color: #93c5fd;
+      background: #dbeafe;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  // Document access loading indicator
+  &__document-spinner {
+    animation: jkm-document-access-spin 0.8s linear infinite;
+  }
+
+  // Document-specific access error
+  &__record &__document-error {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
   }
 
   // Preliminary eligibility assessment
@@ -856,6 +948,31 @@
       font-size: 12px;
     }
 
+    &__document-heading {
+      h4 {
+        font-size: 13px;
+      }
+
+      p {
+        font-size: 11px;
+      }
+    }
+
+    &__record--document {
+      .application-details__record-heading {
+        flex-wrap: wrap;
+      }
+
+      .application-details__document-heading {
+        flex: 1 1 calc(100% - 42px);
+      }
+    }
+
+    &__document-view {
+      width: 100%;
+      min-height: 44px;
+    }
+
     &__eligibility-result {
       gap: 6px;
       padding: 14px;
@@ -932,8 +1049,24 @@
   @media (prefers-reduced-motion: reduce) {
     &__tab,
     &__back,
-    &__update {
+    &__update,
+    &__document-view {
       transition: none;
     }
+
+    &__document-spinner {
+      animation: none;
+    }
+  }
+}
+
+// Document access loading animation
+@keyframes jkm-document-access-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
   }
 }
