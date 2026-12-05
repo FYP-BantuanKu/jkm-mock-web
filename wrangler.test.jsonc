@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jkm-mock-api-test",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-23",
+  "vars": {
+    "API_KEY": "jkm-test-client-key",
+    "ADMIN_API_KEY": "jkm-test-admin-key",
+    "ADMIN_USERNAME": "test-admin",
+    "ADMIN_PASSWORD": "jkm-test-admin-password",
+    "DOCUMENT_ACCESS_URL": "",
+    "DOCUMENT_ACCESS_SECRET": "",
+    "BANTUANKU_WEBHOOK_URL": "",
+    "JKM_WEBHOOK_SECRET": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "jkm_mock_db",
+      "database_name": "jkm-mock-db-test",
+      "database_id": "00000000-0000-4000-8000-000000000002",
+      "migrations_dir": "migrations",
+      "remote": false
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "PUBLIC_API_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "JKM_ADMIN_LOGIN_RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    },
+    {
+      "name": "JKM_DOCUMENT_ACCESS_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ]
+}
