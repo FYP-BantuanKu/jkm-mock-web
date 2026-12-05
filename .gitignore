@@ -26,6 +26,7 @@ dist-ssr
 # Cloudflare workers
 .dev.vars
 .dev.vars*
+!.dev.vars.test.example
 .wrangler/
 
 # Authentication test files
