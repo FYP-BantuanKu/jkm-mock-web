@@ -482,3 +482,93 @@ export async function updateAdminApplicationStatus(
         }
     );
 }
+
+export async function getSupportingDocumentAccess(
+    applicationId,
+    documentId,
+    options = {}
+) {
+    return apiRequest(
+        `/admin/applications/${encodeURIComponent(applicationId)}/documents/${encodeURIComponent(documentId)}/access`,
+        {
+            ...options,
+            method: "POST",
+            admin: true,
+        }
+    );
+}
+
+export function assertNoStore(response) {
+    const directives = (
+        response.headers.get("Cache-Control") ?? ""
+    )
+        .split(",")
+        .map((value) => value.trim().toLowerCase());
+
+    assert.ok(
+        directives.includes("no-store"),
+        "Expected Cache-Control: no-store"
+    );
+}
+
+export function assertRetryAfter(response, expectedSeconds) {
+    const value = response.headers.get("Retry-After");
+
+    assert.match(value ?? "", /^\d+$/);
+
+    const seconds = Number(value);
+
+    assert.ok(Number.isSafeInteger(seconds) && seconds > 0);
+
+    if (expectedSeconds !== undefined) {
+        assert.equal(seconds, expectedSeconds);
+    }
+
+    return seconds;
+}
+
+const DOCUMENT_TEST_LOGIN_IP =
+    `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 254) + 1}`;
+
+export async function loginAdmin() {
+    return apiRequest("/admin/auth/login", {
+        method: "POST",
+        authenticated: false,
+        headers: {
+            "CF-Connecting-IP": DOCUMENT_TEST_LOGIN_IP,
+        },
+        body: {
+            username: process.env.ADMIN_USERNAME,
+            password: process.env.ADMIN_PASSWORD,
+        },
+    });
+}
+
+export function extractSessionCookie(response) {
+    const setCookie = response.headers.get("set-cookie");
+
+    assert.ok(setCookie);
+
+    const cookie = setCookie.split(";")[0];
+
+    assert.ok(
+        cookie.startsWith("jkm_admin_session=")
+    );
+
+    assert.ok(
+        cookie.slice("jkm_admin_session=".length)
+            .trim().length > 0
+    );
+
+    return cookie;
+}
+
+export async function logoutAdmin(cookie) {
+    return apiRequest("/admin/auth/logout", {
+        method: "POST",
+        authenticated: false,
+        headers: {
+            Cookie: cookie,
+        },
+    });
+}
