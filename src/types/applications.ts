@@ -34,6 +34,10 @@ import type {
   BweApplicationData,
 } from "../../worker/schemas/applications/bweSchema";
 
+import type {
+  DocumentAccessResult,
+} from "../../worker/services/documentAccessService"
+
 export type ApplicationStatus =
     | "submitted"
     | "under_review"
@@ -105,6 +109,7 @@ export type {
   BatApplicationData,
   BptApplicationData,
   BweApplicationData,
+  DocumentAccessResult,
 };
 
 // Application data mapped to its corresponding programme
