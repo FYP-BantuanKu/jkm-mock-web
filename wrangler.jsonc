@@ -33,6 +33,17 @@
         "limit": 5,
         "period": 60
       }
+    },
+    {
+      "name": "JKM_DOCUMENT_ACCESS_RATE_LIMITER",
+      "namespace_id": "1003",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
     }
-  ]
+  ],
+  "vars": {
+    "DOCUMENT_ACCESS_URL": "https://ojmrskkmhofezyheidqy.supabase.co/functions/v1/get-supporting-document-access"
+  }
 }
