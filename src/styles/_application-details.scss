@@ -419,6 +419,14 @@
 
   // Household members, caregivers, welfare assistance
   // and supporting document records
+  &__records {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
   &__record {
     min-width: 0;
     padding: 16px;
